@@ -16,18 +16,21 @@ DEFAULT_MODEL = "gemini-3.5-flash"
 
 _CONNECTION_PROMPT = "Reply with the single word: OK"
 
-_REQUIRED_KEYS = (
-    "id",
-    "title",
-    "preconditions",
-    "steps",
-    "expected_result",
-    "priority",
-    "type",
-)
-
 _VALID_PRIORITIES = frozenset({"High", "Medium", "Low"})
 _VALID_TYPES = frozenset({"Positive", "Negative", "Edge"})
+
+_AUTH_ERROR_MARKERS = (
+    "api key",
+    "api_key",
+    "invalid api key",
+    "api key not valid",
+    "unauthorized",
+    "permission denied",
+    "authentication",
+    "credentials",
+    "401",
+    "403",
+)
 
 
 class GeminiConfigError(Exception):
@@ -35,11 +38,30 @@ class GeminiConfigError(Exception):
 
 
 class GeminiAPIError(Exception):
-    """Raised when a Gemini API call fails (e.g. invalid key or network error)."""
+    """Raised when a Gemini API call fails (e.g. network, rate limit, server error)."""
 
 
 class GeminiParseError(Exception):
     """Raised when Gemini's response cannot be parsed as valid test-case JSON."""
+
+
+def _looks_like_auth_error(message: str) -> bool:
+    lowered = message.lower()
+    return any(marker in lowered for marker in _AUTH_ERROR_MARKERS)
+
+
+def _wrap_api_exception(exc: Exception) -> Exception:
+    """Map SDK/HTTP failures to GeminiConfigError or GeminiAPIError."""
+    message = str(exc).strip() or exc.__class__.__name__
+    if _looks_like_auth_error(message):
+        return GeminiConfigError(
+            "GEMINI_API_KEY appears to be missing or invalid. "
+            "Check your .env file and https://aistudio.google.com/apikey"
+        )
+    return GeminiAPIError(
+        f"Gemini API request failed: {message}. "
+        "Check your connection and try again."
+    )
 
 
 def _load_api_key() -> str:
@@ -68,8 +90,8 @@ def test_connection(model_name: str = DEFAULT_MODEL) -> str:
     Send a trivial prompt to Gemini to verify the API key and connectivity.
 
     Returns the model's response text on success.
-    Raises GeminiConfigError if the key is missing.
-    Raises GeminiAPIError if the request fails (invalid key, quota, network, etc.).
+    Raises GeminiConfigError if the key is missing/invalid.
+    Raises GeminiAPIError if the request fails (quota, network, etc.).
     """
     try:
         model = get_model(model_name)
@@ -77,11 +99,7 @@ def test_connection(model_name: str = DEFAULT_MODEL) -> str:
     except GeminiConfigError:
         raise
     except Exception as exc:  # noqa: BLE001 — surface SDK/HTTP errors clearly
-        message = str(exc).strip() or exc.__class__.__name__
-        raise GeminiAPIError(
-            f"Gemini API request failed: {message}. "
-            "Check that GEMINI_API_KEY is valid and that you have API access."
-        ) from exc
+        raise _wrap_api_exception(exc) from exc
 
     text = (getattr(response, "text", None) or "").strip()
     if not text:
@@ -131,7 +149,6 @@ def _strip_markdown_fences(text: str) -> str:
     if match:
         return match.group(1).strip()
 
-    # Fallback: strip leading/trailing fence lines if present
     if cleaned.startswith("```"):
         lines = cleaned.splitlines()
         if lines and lines[0].startswith("```"):
@@ -152,7 +169,6 @@ def _normalize_steps(steps: Any) -> str:
             text = str(step).strip()
             if not text:
                 continue
-            # Avoid double-numbering if the model already numbered items
             if re.match(r"^\d+[\.\)]\s+", text):
                 parts.append(text)
             else:
@@ -165,7 +181,6 @@ def _normalize_priority(value: Any) -> str:
     text = str(value or "").strip().capitalize()
     if text in _VALID_PRIORITIES:
         return text
-    # Common variants
     lowered = text.lower()
     if lowered in {"high", "h"}:
         return "High"
@@ -195,7 +210,6 @@ def _normalize_test_case(raw: Any, index: int) -> dict[str, str]:
     if not isinstance(raw, dict):
         raw = {}
 
-    # Accept common alternate key names from the model
     aliases = {
         "id": ("id", "test_case_id", "testcase_id", "tc_id"),
         "title": ("title", "name", "summary"),
@@ -241,7 +255,9 @@ def _normalize_test_case(raw: Any, index: int) -> dict[str, str]:
 def _parse_test_cases_json(response_text: str) -> list[dict[str, str]]:
     cleaned = _strip_markdown_fences(response_text)
     if not cleaned:
-        raise GeminiParseError("Gemini returned an empty response; expected a JSON array.")
+        raise GeminiParseError(
+            "Gemini returned an empty response; expected a JSON array."
+        )
 
     try:
         data = json.loads(cleaned)
@@ -251,7 +267,6 @@ def _parse_test_cases_json(response_text: str) -> list[dict[str, str]]:
             "The model may have returned invalid or non-JSON text."
         ) from exc
 
-    # Allow {"test_cases": [...]} wrappers if the model adds one
     if isinstance(data, dict):
         for key in ("test_cases", "testCases", "cases", "data"):
             if isinstance(data.get(key), list):
@@ -305,11 +320,7 @@ def generate_test_cases(
     except GeminiConfigError:
         raise
     except Exception as exc:  # noqa: BLE001
-        message = str(exc).strip() or exc.__class__.__name__
-        raise GeminiAPIError(
-            f"Gemini API request failed: {message}. "
-            "Check that GEMINI_API_KEY is valid and that you have API access."
-        ) from exc
+        raise _wrap_api_exception(exc) from exc
 
     text = (getattr(response, "text", None) or "").strip()
     if not text:

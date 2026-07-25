@@ -65,7 +65,7 @@ The app opens in your browser (usually at http://localhost:8501).
 | 3     | Prompt engineering → structured JSON     | Done        |
 | 4     | Parse JSON → pandas table in Streamlit   | Done        |
 | 5     | Export to CSV/Excel                      | Done        |
-| 6     | Error handling, loading, validation      | Planned     |
+| 6     | Error handling, loading, validation      | Done        |
 
 ## Tech stack
 
