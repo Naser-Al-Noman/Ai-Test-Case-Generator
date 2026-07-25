@@ -55,8 +55,9 @@ def _wrap_api_exception(exc: Exception) -> Exception:
     message = str(exc).strip() or exc.__class__.__name__
     if _looks_like_auth_error(message):
         return GeminiConfigError(
-            "GEMINI_API_KEY appears to be missing or invalid. "
-            "Check your .env file and https://aistudio.google.com/apikey"
+            "The Gemini API key appears to be missing or invalid. "
+            "Paste a valid key in the sidebar, or set GEMINI_API_KEY in .env "
+            "for local use. Get a key at https://aistudio.google.com/apikey"
         )
     return GeminiAPIError(
         f"Gemini API request failed: {message}. "
@@ -64,28 +65,80 @@ def _wrap_api_exception(exc: Exception) -> Exception:
     )
 
 
-def _load_api_key() -> str:
-    """Load GEMINI_API_KEY from the environment (via .env if present)."""
-    load_dotenv()
-    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
-
-    if not api_key or api_key == "your_key_here":
-        raise GeminiConfigError(
-            "GEMINI_API_KEY is missing or not set. "
-            "Copy .env.example to .env and add a key from "
-            "https://aistudio.google.com/apikey"
-        )
-    return api_key
+def _is_placeholder_key(api_key: str) -> bool:
+    return not api_key or api_key == "your_key_here"
 
 
-def get_model(model_name: str = DEFAULT_MODEL) -> genai.GenerativeModel:
+def _safe_load_dotenv() -> None:
+    """Load .env from the project directory, not only the process cwd."""
+    project_dir = os.path.dirname(os.path.abspath(__file__))
+    load_dotenv(os.path.join(project_dir, ".env"))
+
+
+def resolve_api_key(api_key: str | None = None) -> str:
+    """
+    Resolve a Gemini API key: explicit UI key first, then .env / environment.
+
+    Raises GeminiConfigError if no valid key is available.
+    """
+    if api_key is not None:
+        candidate = api_key.strip()
+        if not _is_placeholder_key(candidate):
+            return candidate
+
+    _safe_load_dotenv()
+    env_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not _is_placeholder_key(env_key):
+        return env_key
+
+    raise GeminiConfigError(
+        "No Gemini API key found. Paste your key in the sidebar, or set "
+        "GEMINI_API_KEY in a .env file for local development. "
+        "Get a key at https://aistudio.google.com/apikey"
+    )
+
+
+def get_model(
+    model_name: str = DEFAULT_MODEL,
+    api_key: str | None = None,
+) -> genai.GenerativeModel:
     """Configure the SDK with the API key and return a GenerativeModel."""
-    api_key = _load_api_key()
-    genai.configure(api_key=api_key)
+    resolved_key = resolve_api_key(api_key)
+    genai.configure(api_key=resolved_key)
     return genai.GenerativeModel(model_name)
 
 
-def test_connection(model_name: str = DEFAULT_MODEL) -> str:
+def _extract_response_text(response: Any) -> str:
+    """Safely read text from a Gemini response (response.text can raise)."""
+    try:
+        text = getattr(response, "text", None)
+        if text:
+            return str(text).strip()
+    except (ValueError, AttributeError):
+        pass
+
+    try:
+        candidates = getattr(response, "candidates", None) or []
+        parts: list[str] = []
+        for candidate in candidates:
+            content = getattr(candidate, "content", None)
+            if not content:
+                continue
+            for part in getattr(content, "parts", []) or []:
+                part_text = getattr(part, "text", None)
+                if part_text:
+                    parts.append(str(part_text))
+        return "\n".join(parts).strip()
+    except Exception as exc:  # noqa: BLE001
+        raise GeminiAPIError(
+            f"Could not read text from the Gemini response: {exc}"
+        ) from exc
+
+
+def test_connection(
+    model_name: str = DEFAULT_MODEL,
+    api_key: str | None = None,
+) -> str:
     """
     Send a trivial prompt to Gemini to verify the API key and connectivity.
 
@@ -94,14 +147,14 @@ def test_connection(model_name: str = DEFAULT_MODEL) -> str:
     Raises GeminiAPIError if the request fails (quota, network, etc.).
     """
     try:
-        model = get_model(model_name)
+        model = get_model(model_name, api_key=api_key)
         response = model.generate_content(_CONNECTION_PROMPT)
     except GeminiConfigError:
         raise
     except Exception as exc:  # noqa: BLE001 — surface SDK/HTTP errors clearly
         raise _wrap_api_exception(exc) from exc
 
-    text = (getattr(response, "text", None) or "").strip()
+    text = _extract_response_text(response)
     if not text:
         raise GeminiAPIError(
             "Gemini returned an empty response. "
@@ -292,6 +345,7 @@ def _parse_test_cases_json(response_text: str) -> list[dict[str, str]]:
 def generate_test_cases(
     requirement: str,
     model_name: str = DEFAULT_MODEL,
+    api_key: str | None = None,
 ) -> list[dict[str, str]]:
     """
     Generate structured software test cases for a requirement via Gemini.
@@ -315,14 +369,14 @@ def generate_test_cases(
     )
 
     try:
-        model = get_model(model_name)
+        model = get_model(model_name, api_key=api_key)
         response = model.generate_content(prompt, generation_config=generation_config)
     except GeminiConfigError:
         raise
     except Exception as exc:  # noqa: BLE001
         raise _wrap_api_exception(exc) from exc
 
-    text = (getattr(response, "text", None) or "").strip()
+    text = _extract_response_text(response)
     if not text:
         raise GeminiParseError(
             "Gemini returned an empty response; expected a JSON array of test cases."

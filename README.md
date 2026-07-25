@@ -23,10 +23,27 @@ Each test case includes: **Test Case ID**, **Title**, **Preconditions**, **Test 
    pip install -r requirements.txt
    ```
 
-4. **Configure your Gemini API key**:
+4. **Run the app**:
 
-   - Create a key at [Google AI Studio](https://aistudio.google.com/apikey)
-   - Copy the example env file and add your key:
+   ```bash
+   streamlit run app.py
+   ```
+
+The app opens in your browser (usually at http://localhost:8501).
+
+## Gemini API key
+
+You can use the app in either of these ways:
+
+### Option A — Paste your key in the sidebar (recommended for visitors)
+
+1. Create a free key at [Google AI Studio](https://aistudio.google.com/apikey)
+2. In the app sidebar, paste the key into **Gemini API key**
+3. The key is kept for your browser session only and is not written to disk
+
+### Option B — Set a default key in `.env` (optional, for local development)
+
+1. Copy the example env file:
 
    ```bash
    # Windows (PowerShell)
@@ -36,25 +53,19 @@ Each test case includes: **Test Case ID**, **Title**, **Preconditions**, **Test 
    cp .env.example .env
    ```
 
-   Edit `.env`:
+2. Edit `.env` and add your key:
 
    ```
    GEMINI_API_KEY=your_actual_key_here
    ```
 
-   Never commit `.env` — it is listed in `.gitignore`.
+Never commit `.env` — it is listed in `.gitignore`.
 
-5. **Run the app**:
+If you paste a key in the sidebar, it takes precedence over `.env` for that session.
 
-   ```bash
-   streamlit run app.py
-   ```
+## Verify the API connection (optional)
 
-The app opens in your browser (usually at http://localhost:8501).
-
-6. **Verify the API connection** (optional):
-
-   In the sidebar, click **Test Gemini Connection**. You should see a success message if the key is valid. The app does not call Gemini on startup.
+In the sidebar, click **Test Gemini Connection**. You should see a success message if the key is valid. The app does not call Gemini on startup.
 
 ## Project status
 

@@ -25,7 +25,8 @@ MIN_REQUIREMENT_CHARS = 10
 MAX_REQUIREMENT_CHARS = 5000
 
 MSG_MISSING_KEY = (
-    "⚠️ Gemini API key is missing or invalid. Please check your .env file."
+    "⚠️ Gemini API key is missing or invalid. Paste your key in the sidebar, "
+    "or set GEMINI_API_KEY in a .env file for local use."
 )
 MSG_PARSE_ERROR = (
     "⚠️ The AI response couldn't be parsed. Please try again — "
@@ -37,12 +38,16 @@ MSG_NETWORK_ERROR = (
 MSG_UNEXPECTED = (
     "⚠️ Something went wrong while generating test cases. Please try again."
 )
+MSG_CONNECTION_UNEXPECTED = (
+    "⚠️ Something went wrong while testing the Gemini connection. Please try again."
+)
 
 
 def _init_session_state() -> None:
     defaults = {
         "test_cases_df": None,
         "requirement_text": "",
+        "saved_api_key": "",
         "generating": False,
         "pending_requirement": "",
         "just_generated": False,
@@ -53,6 +58,42 @@ def _init_session_state() -> None:
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
+
+
+def _clear_generation_errors() -> None:
+    st.session_state["last_error"] = ""
+    st.session_state["parse_error"] = False
+
+
+def _session_api_key() -> str | None:
+    """Return the saved sidebar API key if the user submitted one."""
+    key = str(st.session_state.get("saved_api_key", "")).strip()
+    return key or None
+
+
+def _clear_api_key() -> None:
+    st.session_state["saved_api_key"] = ""
+    _clear_generation_errors()
+
+
+def _run_connection_test(api_key: str | None) -> None:
+    """Test Gemini connectivity and show sidebar feedback."""
+    _clear_generation_errors()
+    key = (api_key or "").strip()
+    if key:
+        st.session_state["saved_api_key"] = key
+
+    with st.spinner("Contacting Gemini…"):
+        try:
+            reply = test_connection(api_key=key or None)
+            st.success(f"Connected — model replied: {reply}")
+        except GeminiConfigError:
+            st.error(MSG_MISSING_KEY)
+        except GeminiAPIError as exc:
+            st.error(str(exc) or MSG_NETWORK_ERROR)
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            st.error(MSG_CONNECTION_UNEXPECTED)
 
 
 def _clear_workspace() -> None:
@@ -78,7 +119,7 @@ def _queue_generation(requirement: str) -> None:
 def _run_generation(requirement: str) -> None:
     """Call Gemini and update session state. Always clears the generating flag."""
     try:
-        test_cases = generate_test_cases(requirement)
+        test_cases = generate_test_cases(requirement, api_key=_session_api_key())
         st.session_state["test_cases_df"] = test_cases_to_dataframe(test_cases)
         st.session_state["just_generated"] = True
         st.session_state["parse_error"] = False
@@ -127,30 +168,48 @@ _init_session_state()
 with st.sidebar:
     st.header("Settings")
     st.caption(f"Model: `{DEFAULT_MODEL}`")
-    st.markdown("#### Gemini connection")
-    st.caption("Checks that your API key works. Does not run on startup.")
 
-    if st.button(
-        "Test Gemini Connection",
+    st.markdown("#### API key")
+    st.caption(
+        "Paste your key and click **Test Gemini Connection** to save and verify it. "
+        "Get a free key at https://aistudio.google.com/apikey"
+    )
+
+    with st.form("api_key_form", clear_on_submit=False):
+        api_key_input = st.text_input(
+            label="Gemini API key",
+            type="password",
+            value=st.session_state.get("saved_api_key", ""),
+            placeholder="Paste your Gemini API key",
+            disabled=st.session_state["generating"],
+        )
+        test_conn_clicked = st.form_submit_button(
+            "Test Gemini Connection",
+            use_container_width=True,
+            disabled=st.session_state["generating"],
+        )
+
+    st.caption(
+        "Your key is kept for this browser session only and is not saved to disk."
+    )
+    if st.session_state.get("saved_api_key"):
+        st.caption("Key saved for this session.")
+
+    st.button(
+        "Clear key",
         use_container_width=True,
         disabled=st.session_state["generating"],
-    ):
-        with st.spinner("Contacting Gemini…"):
-            try:
-                reply = test_connection()
-                st.success(f"✅ Connected — model replied: {reply}")
-            except GeminiConfigError:
-                st.error(MSG_MISSING_KEY)
-            except GeminiAPIError:
-                st.error(MSG_NETWORK_ERROR)
-            except Exception:  # noqa: BLE001
-                traceback.print_exc()
-                st.error(MSG_UNEXPECTED)
+        on_click=_clear_api_key,
+    )
+
+    if test_conn_clicked:
+        _run_connection_test(api_key_input)
 
 st.title("AI Test Case Generator")
 st.markdown(
     "Paste a software requirement or user story below, then generate structured "
-    "test cases (Positive, Negative, and Edge). Review the table and export to "
+    "test cases (Positive, Negative, and Edge). Add your Gemini API key in the "
+    "sidebar if you have not set one in `.env`. Review the table and export to "
     "CSV or Excel when you're ready."
 )
 
@@ -183,15 +242,12 @@ with st.container():
             disabled=st.session_state["generating"],
         )
     with clear_col:
-        clear_clicked = st.button(
+        st.button(
             "Clear",
             use_container_width=True,
             disabled=st.session_state["generating"],
+            on_click=_clear_workspace,
         )
-
-if clear_clicked:
-    _clear_workspace()
-    st.rerun()
 
 if generate_clicked and not st.session_state["generating"]:
     if not requirement.strip():
