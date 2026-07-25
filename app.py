@@ -4,6 +4,8 @@ from gemini_client import (
     DEFAULT_MODEL,
     GeminiAPIError,
     GeminiConfigError,
+    GeminiParseError,
+    generate_test_cases,
     test_connection,
 )
 
@@ -58,14 +60,22 @@ with st.container():
             use_container_width=True,
         )
 
-if generate_clicked:
-    if not requirement.strip():
-        st.warning("Please enter a software requirement before generating test cases.")
-    else:
-        st.info("Test case generation coming in the next step.")
-
 st.divider()
 
 with st.container():
     st.subheader("Generated Test Cases")
-    st.caption("Results will appear here after generation is connected in a later phase.")
+    st.caption("Raw JSON preview (table view comes in a later phase).")
+
+    if generate_clicked:
+        if not requirement.strip():
+            st.warning("Please enter a requirement first.")
+        else:
+            with st.spinner("Generating test cases..."):
+                try:
+                    test_cases = generate_test_cases(requirement)
+                    st.success(f"Generated {len(test_cases)} test case(s).")
+                    st.json(test_cases)
+                except (GeminiConfigError, GeminiAPIError, GeminiParseError) as exc:
+                    st.error(str(exc))
+                except Exception as exc:  # noqa: BLE001 — lightweight for now
+                    st.error(f"Unexpected error: {exc}")

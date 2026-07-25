@@ -62,7 +62,7 @@ The app opens in your browser (usually at http://localhost:8501).
 |-------|------------------------------------------|-------------|
 | 1     | Scaffolding + Streamlit UI shell         | Done        |
 | 2     | Gemini API connectivity                  | Done        |
-| 3     | Prompt engineering → structured JSON     | Planned     |
+| 3     | Prompt engineering → structured JSON     | Done        |
 | 4     | Parse JSON → pandas table in Streamlit   | Planned     |
 | 5     | Export to CSV/Excel                      | Planned     |
 | 6     | Error handling, loading, validation      | Planned     |
