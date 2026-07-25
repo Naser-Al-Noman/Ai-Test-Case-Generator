@@ -8,8 +8,8 @@ import google.generativeai as genai
 from dotenv import load_dotenv
 
 # Fast, cost-effective model suited to structured text / JSON responses.
-# (gemini-2.0-flash was shut down; 2.5 Flash is the current equivalent.)
-DEFAULT_MODEL = "gemini-2.5-flash"
+# gemini-2.5-flash is restricted for new API keys; 3.5 Flash is the current path.
+DEFAULT_MODEL = "gemini-3.5-flash"
 
 _CONNECTION_PROMPT = "Reply with the single word: OK"
 
