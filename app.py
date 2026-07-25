@@ -8,7 +8,12 @@ from gemini_client import (
     generate_test_cases,
     test_connection,
 )
-from utils import test_cases_to_dataframe, type_summary
+from utils import (
+    dataframe_to_csv_bytes,
+    dataframe_to_excel_bytes,
+    test_cases_to_dataframe,
+    type_summary,
+)
 
 st.set_page_config(
     page_title="AI Test Case Generator",
@@ -120,5 +125,27 @@ with st.container():
                 ),
             },
         )
+
+        st.markdown("#### Export")
+        csv_col, xlsx_col, _ = st.columns([1, 1, 3])
+        with csv_col:
+            st.download_button(
+                label="⬇️ Download as CSV",
+                data=dataframe_to_csv_bytes(df),
+                file_name="test_cases.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with xlsx_col:
+            st.download_button(
+                label="⬇️ Download as Excel",
+                data=dataframe_to_excel_bytes(df),
+                file_name="test_cases.xlsx",
+                mime=(
+                    "application/vnd.openxmlformats-officedocument"
+                    ".spreadsheetml.sheet"
+                ),
+                use_container_width=True,
+            )
     else:
         st.caption("Generated test cases will appear here as a table.")

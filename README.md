@@ -64,7 +64,7 @@ The app opens in your browser (usually at http://localhost:8501).
 | 2     | Gemini API connectivity                  | Done        |
 | 3     | Prompt engineering → structured JSON     | Done        |
 | 4     | Parse JSON → pandas table in Streamlit   | Done        |
-| 5     | Export to CSV/Excel                      | Planned     |
+| 5     | Export to CSV/Excel                      | Done        |
 | 6     | Error handling, loading, validation      | Planned     |
 
 ## Tech stack
@@ -80,7 +80,7 @@ The app opens in your browser (usually at http://localhost:8501).
 ```
 app.py              # Streamlit UI
 gemini_client.py    # Gemini API helper (connection + generation)
-utils.py            # DataFrame conversion / display helpers
+utils.py            # DataFrame conversion, display, and CSV/Excel export
 requirements.txt
 .env.example
 .gitignore

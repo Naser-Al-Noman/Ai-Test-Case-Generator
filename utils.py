@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
+from io import BytesIO
 from typing import Any
 
 import pandas as pd
+from openpyxl.styles import Alignment, Font
+from openpyxl.utils import get_column_letter
 
 COLUMN_ORDER = [
     "id",
@@ -95,3 +98,63 @@ def type_summary(df: pd.DataFrame) -> str:
 
     detail = ", ".join(parts) if parts else "no type breakdown"
     return f"{total} test case{'s' if total != 1 else ''} — {detail}"
+
+
+# Display column names that should wrap in Excel exports
+_WRAP_COLUMNS = frozenset({"Test Steps", "Expected Result", "Preconditions"})
+
+# Fixed-ish widths (Excel character units) keyed by display column name
+_EXCEL_COLUMN_WIDTHS = {
+    "Test Case ID": 14,
+    "Title": 32,
+    "Preconditions": 36,
+    "Test Steps": 50,
+    "Expected Result": 40,
+    "Priority": 10,
+    "Type": 12,
+}
+
+
+def dataframe_to_csv_bytes(df: pd.DataFrame) -> bytes:
+    """Serialize a DataFrame to UTF-8 CSV bytes (no index column)."""
+    return df.to_csv(index=False).encode("utf-8")
+
+
+def dataframe_to_excel_bytes(df: pd.DataFrame) -> bytes:
+    """
+    Serialize a DataFrame to .xlsx bytes via openpyxl.
+
+    - Sheet name: "Test Cases"
+    - Bold header row
+    - Reasonable column widths
+    - Text wrap on longer text columns
+    - No DataFrame index column
+    """
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        df.to_excel(writer, sheet_name="Test Cases", index=False)
+        worksheet = writer.sheets["Test Cases"]
+
+        header_font = Font(bold=True)
+        for cell in worksheet[1]:
+            cell.font = header_font
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+
+        for col_idx, column_name in enumerate(df.columns, start=1):
+            letter = get_column_letter(col_idx)
+            width = _EXCEL_COLUMN_WIDTHS.get(str(column_name), 20)
+            worksheet.column_dimensions[letter].width = width
+
+            wrap = str(column_name) in _WRAP_COLUMNS
+            for row_idx in range(2, len(df) + 2):
+                cell = worksheet.cell(row=row_idx, column=col_idx)
+                cell.alignment = Alignment(
+                    vertical="top",
+                    wrap_text=wrap,
+                )
+
+        # Give wrapped rows a bit more height for readability
+        for row_idx in range(2, len(df) + 2):
+            worksheet.row_dimensions[row_idx].height = 60
+
+    return buffer.getvalue()
