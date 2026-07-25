@@ -8,12 +8,16 @@ from gemini_client import (
     generate_test_cases,
     test_connection,
 )
+from utils import test_cases_to_dataframe, type_summary
 
 st.set_page_config(
     page_title="AI Test Case Generator",
     page_icon="🧪",
     layout="wide",
 )
+
+if "test_cases_df" not in st.session_state:
+    st.session_state["test_cases_df"] = None
 
 with st.sidebar:
     st.header("Settings")
@@ -60,22 +64,61 @@ with st.container():
             use_container_width=True,
         )
 
+if generate_clicked:
+    if not requirement.strip():
+        st.warning("Please enter a requirement first.")
+    else:
+        with st.spinner("Generating test cases..."):
+            try:
+                test_cases = generate_test_cases(requirement)
+                st.session_state["test_cases_df"] = test_cases_to_dataframe(test_cases)
+            except (GeminiConfigError, GeminiAPIError, GeminiParseError) as exc:
+                st.error(str(exc))
+            except Exception as exc:  # noqa: BLE001 — lightweight for now
+                st.error(f"Unexpected error: {exc}")
+
 st.divider()
 
 with st.container():
     st.subheader("Generated Test Cases")
-    st.caption("Raw JSON preview (table view comes in a later phase).")
 
-    if generate_clicked:
-        if not requirement.strip():
-            st.warning("Please enter a requirement first.")
-        else:
-            with st.spinner("Generating test cases..."):
-                try:
-                    test_cases = generate_test_cases(requirement)
-                    st.success(f"Generated {len(test_cases)} test case(s).")
-                    st.json(test_cases)
-                except (GeminiConfigError, GeminiAPIError, GeminiParseError) as exc:
-                    st.error(str(exc))
-                except Exception as exc:  # noqa: BLE001 — lightweight for now
-                    st.error(f"Unexpected error: {exc}")
+    df = st.session_state.get("test_cases_df")
+    if df is not None and not df.empty:
+        st.success(f"✅ Generated {type_summary(df)}")
+        st.dataframe(
+            df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Test Case ID": st.column_config.TextColumn(
+                    "Test Case ID",
+                    width="small",
+                ),
+                "Title": st.column_config.TextColumn(
+                    "Title",
+                    width="medium",
+                ),
+                "Preconditions": st.column_config.TextColumn(
+                    "Preconditions",
+                    width="medium",
+                ),
+                "Test Steps": st.column_config.TextColumn(
+                    "Test Steps",
+                    width="large",
+                ),
+                "Expected Result": st.column_config.TextColumn(
+                    "Expected Result",
+                    width="large",
+                ),
+                "Priority": st.column_config.TextColumn(
+                    "Priority",
+                    width="small",
+                ),
+                "Type": st.column_config.TextColumn(
+                    "Type",
+                    width="small",
+                ),
+            },
+        )
+    else:
+        st.caption("Generated test cases will appear here as a table.")

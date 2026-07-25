@@ -63,7 +63,7 @@ The app opens in your browser (usually at http://localhost:8501).
 | 1     | Scaffolding + Streamlit UI shell         | Done        |
 | 2     | Gemini API connectivity                  | Done        |
 | 3     | Prompt engineering → structured JSON     | Done        |
-| 4     | Parse JSON → pandas table in Streamlit   | Planned     |
+| 4     | Parse JSON → pandas table in Streamlit   | Done        |
 | 5     | Export to CSV/Excel                      | Planned     |
 | 6     | Error handling, loading, validation      | Planned     |
 
@@ -79,7 +79,8 @@ The app opens in your browser (usually at http://localhost:8501).
 
 ```
 app.py              # Streamlit UI
-gemini_client.py    # Gemini API helper (connection test; generation later)
+gemini_client.py    # Gemini API helper (connection + generation)
+utils.py            # DataFrame conversion / display helpers
 requirements.txt
 .env.example
 .gitignore
